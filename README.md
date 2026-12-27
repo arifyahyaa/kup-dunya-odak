@@ -1,0 +1,1 @@
+# kup-dunya-odak
