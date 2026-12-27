@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Küp dünyamız</title>
+<meta name="claude:search" content="Birlikte odaklanma uygulaması: döndürülen piksel tarzı 3D bir küp dünya. Yüzleri takvim, iki lambalı ortak çalışma masası, çalıştıkça büyüyen çiçekli kasaba, haftalık analiz, sınav planı ve plak çalar. Forest benzeri çalışma sayacı, Stardew Valley havası. Focus timer, study tracker, pomodoro for two.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b2a5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Küp">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon-192.png">
+<link rel="apple-touch-icon" href="ikon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="dunya" role="img" aria-label="Döndürülebilen küp dünya. Yüzler arasında alttaki düğmelerle de gezilir."></canvas>
+<main id="panel"><h1>Küp dünyamız</h1><p>Dünya hazırlanıyor.</p></main>
+<nav aria-label="Yüzler"></nav>
+<div id="toast" role="status" hidden></div>
+<script src="js/three.min.js"></script>
+<script src="js/firebase-app-compat.js"></script>
+<script src="js/firebase-auth-compat.js"></script>
+<script src="js/firebase-firestore-compat.js"></script>
+<script src="js/ayar.js"></script>
+<script src="js/world.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
