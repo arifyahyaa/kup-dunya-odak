@@ -22,7 +22,7 @@ const FLOWERS = { papatya: 'Papatya', lale: 'Lale', gul: 'Gül', lavanta: 'Lavan
 const MOODS = { harika: 'Harika', iyi: 'İyi', idare: 'İdare eder', yorgun: 'Yorgun', zor: 'Zor' };
 
 let me = ls('kd-ben'), active = ls('kd-sayac'), rest = 0, result = null, giveUp = false, confirmDel = null, flowerInfo = null;
-let sel = key(Date.now()), today = sel, ym = sel.slice(0, 7), week = monday(sel), sub = null, kind = 'not', hiddenAt = 0, lock = null, lockOk = true, dirty = false, toastT;
+let per = 'hafta', drill = null, sel = key(Date.now()), today = sel, anchor = sel, ym = sel.slice(0, 7), week = monday(sel), sub = null, kind = 'not', hiddenAt = 0, lock = null, lockOk = true, dirty = false, toastT;
 const pick = Object.assign({ min: 50, flower: 'lale', subject: '' }, ls('kd-secim'));
 const store = Store(c => { refresh(c); }), music = Music(() => { world?.setPlaying(music.playing); render(); }); let world = null;
 const vals = c => Object.entries(store.S[c]).map(([id, v]) => ({ id, ...v })), them = () => me === 'a' ? 'b' : 'a';
@@ -47,7 +47,7 @@ function finish(ok, t) {
   result = { id: a.id, ok }; if (!document.hidden) music.chime(ok); world?.go('masa'); refresh();
 }
 function tick() {
-  const now = Date.now(), k = key(now); if (k !== today) { if (sel === today) { sel = k; ym = k.slice(0, 7); } if (week === monday(today)) week = monday(k); today = k; refresh(); }
+  const now = Date.now(), k = key(now); if (k !== today) { if (sel === today) { sel = k; ym = k.slice(0, 7); } if (anchor === today) anchor = k; if (week === monday(today)) week = monday(k); today = k; refresh(); }
   if (active) {
     const lost = hiddenAt || active.seen; // en son görüldüğü an
     if (now - lost > GRACE && lost + GRACE < active.end) finish(false, lost); else if (now >= active.end) finish(true, active.end);
@@ -77,6 +77,26 @@ function refresh() {
   render();
 }
 const shelf = () => { const l = mySubjects(), i = l.findIndex(s => s.id === sub); return l.slice(Math.max(0, Math.min(i - 3, l.length - 4)), Math.max(4, i + 1)); };
+
+/* ---- analiz yardımcıları ---- */
+const range = (p, a) => { if (p === 'gun') return [a, a]; if (p === 'hafta') return [monday(a), add(monday(a), 6)]; if (p === 'yil') return [a.slice(0, 4) + '-01-01', a.slice(0, 4) + '-12-31']; const d = day(a); return [a.slice(0, 7) + '-01', key(new Date(d.getFullYear(), d.getMonth() + 1, 0))]; };
+const shift = (p, a, n) => { if (p === 'gun') return add(a, n); if (p === 'hafta') return add(a, 7 * n); const d = day(a); return p === 'ay' ? key(new Date(d.getFullYear(), d.getMonth() + n, 1)) : `${d.getFullYear() + n}-01-01`; };
+// sınava yetişme tahmini: son 14 günde bitirme hızına göre
+function pace(id) {
+  const v = store.S.subjects[id]; if (!v?.date || until(v.date) < 0) return ''; const t = topicsOf(id), rem = t.filter(x => !x.done).length, n = until(v.date); if (!t.length) return ''; if (!rem) return '<small class="iyi">Hepsi bitti, sınava hazırsın.</small>';
+  const rate = t.filter(x => x.done && x.doneAt > Date.now() - 14 * DAY).length / 14, need = rem / Math.max(1, n), gerek = need >= 1 ? `günde ${Math.ceil(need)} tane` : `${Math.floor(1 / need)} günde 1 tane`;
+  if (rate && Math.ceil(rem / rate) <= n) return `<small class="iyi">Bu hızla ${rem} iş sınavdan ${n - Math.ceil(rem / rate)} gün önce biter.</small>`;
+  return `<small class="gec">${left(n)} kaldı, ${rem} iş var: ${gerek} bitirmelisin.</small>`;
+}
+function dersDetay(all) {
+  const v = store.S.subjects[drill], l = all.filter(x => drill ? x.subject === drill : !store.S.subjects[x.subject]).reverse(), t = v ? topicsOf(drill) : [], done = t.filter(x => x.done), rest_ = t.filter(x => !x.done);
+  return `<button data-a="geri">‹ Analize dön</button><h1>${esc(subj(drill))}</h1>
+  <div class="two">${['a', 'b'].map(w => `<div class="who ${w}"><span>${esc(name(w))}</span><b>${dur(sum(l, w))}</b><small>toplam</small></div>`).join('')}</div>${v ? pace(drill) : ''}
+  ${v ? `<label for="hedef-${esc(drill)}">Haftalık hedef (saat)</label><input id="hedef-${esc(drill)}" type="number" min="0" max="80" data-c="hedef" value="${v.goal || ''}" placeholder="örneğin 10">
+  <h3>Kalan<em>${rest_.length}</em></h3>${rest_.map(x => `<div class="todo"><button class="box" data-a="konu" data-v="${esc(x.id)}" role="checkbox" aria-checked="false" aria-label="${esc(x.text)}"></button><span>${esc(x.text)}</span></div>`).join('') || '<p class="empty">Kalan yok.</p>'}
+  <h3>Biten<em>${done.length}</em></h3>${done.map(x => `<p class="fin">${esc(x.text)}</p>`).join('')}` : ''}
+  <h3>Geçmiş<em>${l.length} çalışma</em></h3>${l.slice(0, 15).map(x => `<div class="log">${dot(x.who)}<div><b>${fmt(x.start, { day: 'numeric', month: 'long' })}</b><small>${clock(x.start)}, ${esc(name(x.who))}${x.ok ? '' : ', yarıda kaldı'}</small>${x.note ? `<p>${esc(x.note)}</p>` : ''}</div><b>${dur(x.min)}</b></div>`).join('')}`;
+}
 
 /* ---- panel içerikleri ---- */
 const row = (l, r) => `<div class="row"><span>${l}</span><b>${r}</b></div>`, chip = (a, v, t, on) => `<button class="chip" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${t}</button>`;
@@ -131,14 +151,45 @@ const V = {
     <h3>Gelenler</h3><p>${had.map(x => x[1]).join(', ')}</p>${ss.length ? '<p class="info">Bir çiçeğe dokununca hangi çalışmadan geldiğini görürsün.</p>' : ''}`;
   },
   analiz() {
-    const all = sessions(), w = all.filter(s => s.date >= week && s.date <= add(week, 6)), pr = all.filter(s => s.date >= add(week, -7) && s.date < week), d = sum(w) - sum(pr), by = {}; w.forEach(s => { const n = store.S.subjects[s.subject]?.name || s.subjectName; (by[n] ||= { a: 0, b: 0 })[s.who] += s.min; });
-    const rows = Object.entries(by).sort((x, y) => y[1].a + y[1].b - x[1].a - x[1].b), mx = rows[0] ? rows[0][1].a + rows[0][1].b : 1; const days = new Set(all.map(s => s.date)); let st = 0, k = days.has(today) ? today : add(today, -1); while (days.has(k)) { st++; k = add(k, -1); }
-    const hr = [0, 0, 0, 0]; all.forEach(s => { hr[new Date(s.start).getHours() / 6 | 0] += s.min; }); const best = ['gece', 'sabah', 'öğleden sonra', 'akşam'][hr.indexOf(Math.max(...hr))];
-    return `<header><button class="ar" data-a="hafta" data-v="-7" aria-label="Önceki hafta">‹</button><h1>${fmt(day(week), { day: 'numeric', month: 'short' })} – ${fmt(day(add(week, 6)), { day: 'numeric', month: 'short' })}</h1><button class="ar" data-a="hafta" data-v="7" aria-label="Sonraki hafta" ${week >= monday(today) ? 'disabled' : ''}>›</button></header>
-    <div class="two">${['a', 'b'].map(x => `<div class="who ${x}"><span>${esc(name(x))}</span><b>${dur(sum(w, x))}</b><small>bu hafta</small></div>`).join('')}</div>
-    ${pr.length ? row('Önceki haftaya göre', `${d >= 0 ? '+' : '−'}${dur(Math.abs(d))}`) : ''}${row('Birlikte çalışılan', dur(sum(w.filter(s => s.together)) / 2))}${row('Üst üste çalışılan gün', st)}${all.length ? row('En verimli zaman', best) : ''}
-    <h3>Dersler</h3>${rows.map(([n, v]) => `<div class="sb"><span>${esc(n)}</span><b>${dur(v.a + v.b)}</b><div class="bar"><i class="a" style="width:${v.a / mx * 100}%"></i><i class="b" style="width:${v.b / mx * 100}%"></i></div></div>`).join('') || '<p class="empty">Bu hafta henüz çalışma yok.</p>'}
-    ${mySubjects().length ? `<h3>Plan durumu</h3>${mySubjects().map(s => { const t = topicsOf(s.id); return row(esc(s.name), t.length ? `${t.filter(x => x.done).length}/${t.length}` : 'boş'); }).join('')}` : ''}`;
+    const all = sessions();
+    if (drill) return dersDetay(all);
+    const [from, to] = range(per, anchor), [pf, pt] = range(per, shift(per, anchor, -1)), inR = (l, a, b) => l.filter(x => x.date >= a && x.date <= b), cur = inR(all, from, to), prev = inR(all, pf, pt), d = sum(cur) - sum(prev);
+    const label = { gun: fmt(day(anchor), { day: 'numeric', month: 'long' }), hafta: `${fmt(day(from), { day: 'numeric', month: 'short' })} – ${fmt(day(to), { day: 'numeric', month: 'short' })}`, ay: fmt(day(anchor), { month: 'long', year: 'numeric' }), yil: anchor.slice(0, 4) }[per];
+    const ok = cur.filter(x => x.ok), bad = cur.length - ok.length, max = l => l.reduce((m, x) => Math.max(m, x.min), 0);
+    // sütunlar
+    const cols = per === 'gun' ? [0, 4, 8, 12, 16, 20].map(h => [`${h}`, cur.filter(x => { const q = new Date(x.start).getHours(); return q >= h && q < h + 4; })])
+      : per === 'hafta' ? ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].map((n, k) => [n, cur.filter(x => x.date === add(from, k))])
+      : per === 'ay' ? Array.from({ length: +to.slice(8) }, (_, k) => [(k + 1) % 5 ? '' : `${k + 1}`, cur.filter(x => x.date === add(from, k))])
+      : 'OŞMNMHTAEEKA'.split('').map((n, k) => [n, cur.filter(x => +x.date.slice(5, 7) === k + 1)]);
+    const top = Math.max(60, ...cols.map(c => sum(c[1])));
+    const chart = `<div class="cols">${cols.map(([n, l]) => `<div title="${dur(sum(l))}"><span><i class="b" style="height:${sum(l, 'b') / top * 100}%"></i><i class="a" style="height:${sum(l, 'a') / top * 100}%"></i></span><small>${n}</small></div>`).join('')}</div>`;
+    // yıllık ısı haritası
+    const y = anchor.slice(0, 4), byDay = {}; all.forEach(x => { byDay[x.date] = (byDay[x.date] || 0) + x.min; }); const y0 = monday(`${y}-01-01`);
+    const heat = `<div class="heatwrap" id="isi"><div class="heat">${Array.from({ length: 53 * 7 }, (_, k) => { const g = add(y0, k), m = byDay[g] || 0, lv = !m ? 0 : m < 60 ? 1 : m < 120 ? 2 : m < 240 ? 3 : 4; return `<i class="h${lv}${g.slice(0, 4) !== y ? ' dis' : ''}" title="${fmt(day(g), { day: 'numeric', month: 'short' })}: ${dur(m)}"></i>`; }).join('')}</div></div>`;
+    // dersler ve hedefler
+    const names = {}; cur.forEach(x => { const id = store.S.subjects[x.subject] ? x.subject : ''; (names[id] ||= []).push(x); }); vals('subjects').forEach(v => { names[v.id] ||= []; });
+    const rows = Object.entries(names).sort((a, b) => sum(b[1]) - sum(a[1])), mx = Math.max(1, ...rows.map(r => sum(r[1])));
+    const [wf, wt] = range('hafta', anchor), week_ = inR(all, wf, wt), goals = mySubjects().filter(v => v.goal > 0);
+    // yapılan / kalan
+    const tp = vals('topics'), td = vals('todos'), doneT = tp.filter(t => t.done && t.doneAt && key(t.doneAt) >= from && key(t.doneAt) <= to), doneD = td.filter(t => t.done && t.date >= from && t.date <= to), leftD = td.filter(t => !t.done && t.date <= to), leftS = mySubjects().map(v => [v, topicsOf(v.id).filter(t => !t.done)]).filter(x => x[1].length);
+    // ikimiz
+    const tog = l => sum(l.filter(x => x.together)) / 2, tdays = [...new Set(all.filter(x => x.together).map(x => x.date))].sort(); let best = 0, run = 0, last = ''; tdays.forEach(k => { run = last && add(last, 1) === k ? run + 1 : 1; last = k; best = Math.max(best, run); });
+    const days = new Set(all.map(x => x.date)); let st = 0, k = days.has(today) ? today : add(today, -1); while (days.has(k)) { st++; k = add(k, -1); }
+    // haftalık karne
+    const bd = Array.from({ length: 7 }, (_, q) => [add(wf, q), sum(week_.filter(x => x.date === add(wf, q)))]).sort((a, b) => b[1] - a[1])[0], rec = max(week_), fl = week_.filter(x => x.ok).length, fin = tp.filter(t => t.done && t.doneAt && key(t.doneAt) >= wf && key(t.doneAt) <= wt).length;
+    return `<div class="chips tabs">${[['gun', 'Gün'], ['hafta', 'Hafta'], ['ay', 'Ay'], ['yil', 'Yıl']].map(([v, t]) => chip('per', v, t, per === v)).join('')}</div>
+    <header><button class="ar" data-a="don" data-v="-1" aria-label="Önceki">‹</button><h1>${label}</h1><button class="ar" data-a="don" data-v="1" aria-label="Sonraki" ${to >= today ? 'disabled' : ''}>›</button></header>
+    <div class="two">${['a', 'b'].map(w => `<div class="who ${w}"><span>${esc(name(w))}</span><b>${dur(sum(cur, w))}</b><small>${ok.filter(x => x.who === w).length} çiçek</small></div>`).join('')}</div>
+    ${row('Önceki döneme göre', prev.length || cur.length ? `${d >= 0 ? '+' : '−'}${dur(Math.abs(d))}` : '—')}
+    ${chart}
+    ${per === 'hafta' && week_.length ? `<div class="letter"><b>Haftalık karne</b>En güzel gün ${fmt(day(bd[0]), { weekday: 'long' })}, ${dur(bd[1])}. En uzun oturuş ${dur(rec)}. ${fl} çiçek açtı, ${fin} konu bitti.</div>` : ''}
+    <h3>${y} haritası</h3>${heat}
+    <h3>Odak</h3>${row('Tamamlanan', `${ok.length} çalışma`)}${row('Yarıda kalan', `${bad} çalışma`)}${row('Başarı', cur.length ? `%${Math.round(ok.length / cur.length * 100)}` : '—')}${row('Ortalama oturuş', cur.length ? dur(sum(cur) / cur.length) : '—')}${row('En uzun oturuş', cur.length ? dur(max(cur)) : '—')}
+    ${goals.length ? `<h3>Bu haftanın hedefleri</h3>${goals.map(v => { const m = sum(week_.filter(x => x.subject === v.id)); return `<div class="sb"><span>${esc(v.name)}</span><b>${dur(m)} / ${v.goal} sa</b><div class="bar"><i style="width:${Math.min(100, m / v.goal / .6)}%"></i></div></div>`; }).join('')}` : ''}
+    <h3>Dersler<em>dokun, ayrıntı</em></h3>${rows.map(([id, l]) => `<button class="sb ders" data-a="incele" data-v="${esc(id)}"><span>${esc(subj(id))}</span><b>${dur(sum(l))}</b><div class="bar"><i class="a" style="width:${sum(l, 'a') / mx * 100}%"></i><i class="b" style="width:${sum(l, 'b') / mx * 100}%"></i></div>${pace(id)}</button>`).join('') || '<p class="empty">Henüz ders yok.</p>'}
+    <h3>Yapılanlar<em>${doneT.length + doneD.length}</em></h3>${[...doneT.map(t => `<p class="fin">${esc(subj(t.subject))}: ${esc(t.text)}</p>`), ...doneD.map(t => `<p class="fin">${esc(t.text)}</p>`)].join('') || '<p class="empty">Bu dönemde biten iş yok.</p>'}
+    <h3>Kalanlar<em>${leftD.length + leftS.reduce((n, x) => n + x[1].length, 0)}</em></h3>${leftS.map(([v, l]) => row(esc(v.name), l.map(t => esc(t.text)).join(', '))).join('')}${leftD.map(t => row(esc(t.text), fmt(day(t.date), { day: 'numeric', month: 'short' }))).join('')}
+    <h3>İkimiz</h3>${row('Bu dönemde birlikte', dur(tog(cur)))}${row('Toplam birlikte', dur(tog(all)))}${row('İkili çiçek', all.filter(x => x.together && x.ok).length)}${row('En uzun ortak seri', `${best} gün`)}${row('Üst üste çalışılan gün', `${st} gün`)}`;
   },
   plan() {
     const list = mySubjects(), s = store.S.subjects[sub], t = topicsOf(sub), n = s?.date ? until(s.date) : null;
@@ -166,7 +217,7 @@ const typing = () => { const a = document.activeElement; return a && panel.conta
 function render(force) {
   const f = store.needLogin && !store.demo ? 'giris' : me ? world?.face || 'dunya' : 'kim'; if (!force && f === shown && typing()) { dirty = true; return; } dirty = false;
   const keep = {}, open = $('#ayar')?.open, top = panel.scrollTop; if (f === shown) panel.querySelectorAll('input[id],textarea[id],select[id]').forEach(e => { if (!/file|password/.test(e.type) && e.value !== (e.tagName === 'SELECT' ? '' : e.defaultValue)) keep[e.id] = e.value; });
-  panel.innerHTML = V[f](); Object.entries(keep).forEach(([i, v]) => { const e = document.getElementById(i); if (e) e.value = v; }); if (open && f === shown) $('#ayar').open = true; panel.scrollTop = f === shown ? top : 0; shown = f;
+  document.body.classList.toggle('genis', f === 'analiz'); panel.innerHTML = V[f](); const isi = $('#isi'); if (isi) isi.scrollLeft = isi.scrollWidth * (+anchor.slice(5, 7) - 2) / 12; Object.entries(keep).forEach(([i, v]) => { const e = document.getElementById(i); if (e) e.value = v; }); if (open && f === shown) $('#ayar').open = true; panel.scrollTop = f === shown ? top : 0; shown = f;
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.v === f ? 'page' : 'false')); if ($('#clock')) tickClock();
 }
 const tickClock = () => { const s = Math.max(0, Math.ceil(((active ? active.end : rest) - Date.now()) / 1000)); $('#clock').textContent = `${pad(s / 60 | 0)}:${pad(s % 60)}`; };
@@ -178,7 +229,7 @@ async function toggle(n, from) { if (music.playing && n === undefined) music.sto
 const note = v => { const id = `${sel}_${me}`; store.put('notes', id, { date: sel, who: me, ...store.S.notes[id], ...v }); };
 const A = {
   go: v => world ? world.go(v) : 0, ben(v) { me = v; ls('kd-ben', me); const n = $('#ilkisim').value.trim(); if (n) store.put('people', me, { name: n }); world?.go('dunya'); refresh(); }, degis() { me = null; ls('kd-ben', null); render(); },
-  ay(v) { const d = day(ym + '-01'); d.setMonth(d.getMonth() + +v); ym = key(d).slice(0, 7); sel = ym === today.slice(0, 7) ? today : ym + '-01'; refresh(); }, hafta(v) { week = add(week, +v); refresh(); },
+  ay(v) { const d = day(ym + '-01'); d.setMonth(d.getMonth() + +v); ym = key(d).slice(0, 7); sel = ym === today.slice(0, 7) ? today : ym + '-01'; refresh(); }, per(v) { per = v; anchor = today; week = monday(anchor); refresh(); }, don(v) { anchor = shift(per, anchor, +v); if (anchor > today) anchor = today; week = monday(anchor); refresh(); }, incele(v) { drill = v; render(true); panel.scrollTop = 0; }, geri() { drill = null; render(true); },
   todo(v) { const t = store.S.todos[v]; store.patch('todos', v, { done: !t.done }); }, ertele(v) { store.patch('todos', v, { date: sel < today ? today : add(sel, 1) }); toast('Taşındı.'); }, todosil: v => store.del('todos', v), hal(v) { note({ mood: store.S.notes[`${sel}_${me}`]?.mood === v ? '' : v }); },
   sure(v) { pick.min = +v; savePick(); }, sureart(v) { pick.min = Math.max(5, Math.min(240, pick.min + +v)); savePick(); }, ders(v) { pick.subject = v; savePick(); }, cicek(v) { pick.flower = v; savePick(); },
   basla: () => start(false), katil: () => start(true), birakma() { giveUp = true; render(); }, vazgec() { giveUp = false; render(); }, birak: () => finish(false, Date.now()), mola(v) { rest = Date.now() + v * MIN; result = null; render(); }, molabit() { rest = 0; render(); }, yeni() { result = null; render(); },
@@ -194,7 +245,7 @@ panel.addEventListener('submit', e => { e.preventDefault(); const f = e.target; 
   if (f.dataset.f === 'ders') { const id = store.id(), who = $('#derskim').value; sub = id; store.put('subjects', id, { name: t, who, date: '', at: Date.now() }); } });
 panel.addEventListener('change', e => { const c = e.target.dataset.c, v = e.target.value.trim(); if (e.target.id === 'dosya') { const fs = [...e.target.files]; music.add(fs).then(bad => toast(bad ? `${bad} şarkı eklenemedi, yer kalmamış olabilir.` : `${fs.length} şarkı eklendi.`)); return; }
   if (e.target.defaultValue !== undefined && c) e.target.defaultValue = e.target.value;
-  if (c === 'not') note({ text: v }); if (c === 'msj') note({ msg: v }); if (c === 'isim' && v) store.put('people', me, { name: v }); if (c === 'sonuc') store.patch('sessions', result.id, { note: v }); if (c === 'tarih') store.patch('subjects', sub, { date: v }); });
+  if (c === 'not') note({ text: v }); if (c === 'msj') note({ msg: v }); if (c === 'isim' && v) store.put('people', me, { name: v }); if (c === 'sonuc') store.patch('sessions', result.id, { note: v }); if (c === 'hedef') store.patch('subjects', drill, { goal: Math.max(0, Math.min(80, +v || 0)) }); if (c === 'tarih') store.patch('subjects', sub, { date: v }); });
 
 /* ---- gökyüzü: gerçek saate göre ---- */
 const SKY = [[0, '#131736', '#2b2a5c', '#aab2ec', '#6a5a86', .8, '#c4ccff', .36, 1], [5, '#1d2148', '#544079', '#b0b0e8', '#6a5a86', .78, '#d0c6ff', .36, .9], [7, '#7fa6d8', '#ffc9a3', '#ffe6d6', '#8d6a6a', .55, '#ffd9ae', .5, .1], [10, '#6fbbe8', '#cdeef2', '#ffffff', '#b89a7c', .62, '#fff6e0', .52, 0], [16, '#6fb2e0', '#ffe9c4', '#fff8ee', '#b8906f', .6, '#ffeec6', .54, 0], [18, '#5a5a9c', '#ff9d7a', '#ffd6c4', '#7a5262', .54, '#ffb27a', .48, .5], [20, '#1c2050', '#5c3f78', '#b8b0ec', '#6a5a86', .78, '#ccc8ff', .36, .95], [24, '#131736', '#2b2a5c', '#aab2ec', '#6a5a86', .8, '#c4ccff', .36, 1]];
@@ -210,7 +261,7 @@ function sky() {
 
 /* ---- örnek veriler (kaydedilmez) ---- */
 function sample() {
-  let r = 77; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647, S = { people: { ...store.S.people }, subjects: { n: { name: 'Nöro', who: 'ab', date: add(today, 12) }, f: { name: 'Farma', who: 'a', date: add(today, 26) }, m: { name: 'Mat', who: 'b', date: add(today, 19) } }, topics: {}, sessions: {}, todos: {}, notes: {}, live: {}, music: {} }, sk = ['n', 'f', 'm'], fl = Object.keys(FLOWERS); let q = 0;
+  let r = 77; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647, S = { people: { ...store.S.people }, subjects: { n: { name: 'Nöro', who: 'ab', date: add(today, 12), goal: 10 }, f: { name: 'Farma', who: 'a', date: add(today, 26), goal: 6 }, m: { name: 'Mat', who: 'b', date: add(today, 19) } }, topics: {}, sessions: {}, todos: {}, notes: {}, live: {}, music: {} }, sk = ['n', 'f', 'm'], fl = Object.keys(FLOWERS); let q = 0;
   [['n', 'not', '1. not', 1], ['n', 'not', '2. not', 1], ['n', 'not', '3. not', 0], ['n', 'konu', 'Kranial sinirler', 1], ['n', 'konu', 'Beyin sapı', 1], ['n', 'konu', 'Serebellum', 0], ['n', 'konu', 'Bazal ganglionlar', 0], ['f', 'not', 'Otonom ilaçlar', 1], ['f', 'not', 'Antibiyotikler', 0], ['f', 'konu', 'Reseptörler', 1], ['m', 'konu', 'Türev', 1], ['m', 'konu', 'İntegral', 1], ['m', 'konu', 'Seriler', 0], ['m', 'not', 'Formül notu', 1]].forEach(([s, k, t, d], i) => { S.topics['t' + i] = { subject: s, kind: k, text: t, done: !!d, at: i, doneAt: d ? Date.now() - i * DAY : 0 }; });
   for (let i = 55; i >= 0; i--) { const k = add(today, -i), n = rnd() < .22 ? 0 : 1 + (rnd() * 2 | 0); for (let j = 0; j < n; j++) { const both = rnd() < .4, ok = rnd() > .08, min = [25, 50, 50, 90][rnd() * 4 | 0], st = day(k).getTime() + (9 + j * 4 + rnd() * 3) * 36e5, s = sk[rnd() * 3 | 0]; (both ? ['a', 'b'] : [rnd() < .5 ? 'a' : 'b']).forEach(w => { S.sessions['s' + q++] = { who: w, start: st, end: st + min * MIN, min, date: k, subject: s, subjectName: S.subjects[s].name, flower: fl[rnd() * 5 | 0], together: both, ok, note: '' }; }); } }
   S.todos = { x: { date: today, who: 'a', text: 'Nöro 3. notu oku', done: false, at: 1 }, y: { date: today, who: 'b', text: 'Seriler soru çöz', done: true, at: 2 } }; return S;
